@@ -58,6 +58,12 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         run: npm ci
 
+      # worker-configuration.d.ts is gitignored, so a fresh checkout has none
+      # and the typecheck cannot find the Workers runtime types without it.
+      - name: Generate Worker types
+        if: steps.diff.outputs.changed == 'true'
+        run: npm run cf-typegen
+
       - name: Typecheck
         if: steps.diff.outputs.changed == 'true'
         run: npm run typecheck
