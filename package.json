@@ -19,14 +19,14 @@
     "@noble/hashes": "2.4.0"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.8.5",
+    "@cloudflare/vitest-plugin": "1.11.1",
     "typescript": "7.0.2",
     "vitest": "4.1.12",
-    "wrangler": "4.165.0"
+    "wrangler": "4.172.1"
   },
   "allowScripts": {
     "fsevents@2.3.3": true,
     "esbuild@0.28.2": true,
-    "workerd@1.20261118.1": true
+    "workerd@1.20261207.1": true
   }
 }
