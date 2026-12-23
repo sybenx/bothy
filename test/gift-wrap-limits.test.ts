@@ -12,6 +12,7 @@ import {
   MAX_GIFT_WRAPS_PER_IP_PER_WINDOW,
   MAX_GIFT_WRAPS_PER_MEMBER_PER_WINDOW,
   MAX_SIGNALS_PER_SENDER_PER_WINDOW,
+  SIGNAL_AWAY_MESSAGE,
 } from "../src/limits";
 import { SIGNAL_KIND } from "../src/nostr";
 import { signEvent, type NostrEvent } from "./helpers/event";
@@ -316,7 +317,9 @@ describe("member limits raised alongside", () => {
         });
         answers.push((await publish(conn, signal))[3]);
       }
-      expect(answers).toEqual(["", "", "", "rate-limited: too many signals, slow down"]);
+      // Bob has no app open, so each accepted one says so.
+      const away = SIGNAL_AWAY_MESSAGE;
+      expect(answers).toEqual([away, away, away, "rate-limited: too many signals, slow down"]);
       conn.close();
     });
   });

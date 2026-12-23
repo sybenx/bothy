@@ -87,6 +87,15 @@ export function isRing(event: NostrEvent): boolean {
   return event.kind === GIFT_WRAP_KIND && event.tags.some((tag) => tag[0] === "ring");
 }
 
+// Quiet mail: a gift wrap carrying the outer, plain tag `["quiet"]`, a
+// "seen" or "on my phone" report for someone whose app was closed when it
+// went out as a signal (relay.ts handleSignal, SIGNAL_AWAY_MESSAGE). Kept
+// and served like any wrap, but it wakes nobody and is not counted as a
+// message. A ring is never quiet.
+export function isQuietMail(event: NostrEvent): boolean {
+  return event.kind === GIFT_WRAP_KIND && !isRing(event) && event.tags.some((tag) => tag[0] === "quiet");
+}
+
 // NIP-62 (nips/62.md) Request to Vanish.
 export const VANISH_KIND = 62;
 

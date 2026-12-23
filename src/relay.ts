@@ -42,6 +42,7 @@ import {
   MAX_RINGS_PER_RECIPIENT_PER_WINDOW,
   RING_MAX_TTL_SECONDS,
   RING_RATE_LIMIT_WINDOW_MS,
+  SIGNAL_AWAY_MESSAGE,
   SIGNAL_MAX_BYTES,
   SIGNAL_RATE_LIMIT_WINDOW_MS,
   MAX_VAULT_OPENS_PER_HASH_PER_WINDOW,
@@ -146,6 +147,7 @@ import {
   type Filter,
   DRAFT_KIND,
   GIFT_WRAP_KIND,
+  isQuietMail,
   isEphemeralKind,
   isRing,
   type NostrEvent,
@@ -1971,7 +1973,8 @@ export class Relay extends DurableObject<Env> {
   // From a connection AUTHed as the owner or a member, p-tagged to the
   // owner or a member. NEVER stored, never pushed, never on the live feed:
   // it goes only to the recipient's own open, AUTHed subscriptions that
-  // ask for kind 21059 addressed to them, and is gone if they have none.
+  // ask for kind 21059 addressed to them, and is gone if they have none;
+  // the answer then says so.
   private handleSignal(ws: WebSocket, event: NostrEvent): void {
     const sql = this.sql;
     const owner = getOwnerPubkey(sql, this.env);
@@ -2030,17 +2033,26 @@ export class Relay extends DurableObject<Env> {
       ok(ws, event.id, false, "invalid: signature verification failed");
       return;
     }
-    ok(ws, event.id, true, "");
+    let reached = false;
     for (const other of this.ctx.getWebSockets()) {
+      // One on its way out hears nothing, and sending to it can throw,
+      // which would cost the sender their answer.
+      if (other.readyState !== WebSocket.OPEN) continue;
       if (this.ctx.getTags(other).includes(LIVE_FEED_TAG)) continue;
       const state = getState(other);
       const authed = state.authedPubkey;
       if (authed === undefined || !recipients.has(authed)) continue;
       for (const [subId, filters] of Object.entries(state.subs)) {
         const own = filters.filter((f) => f.kinds?.includes(SIGNAL_KIND) && readsOnlyOwnMail(f, authed));
-        if (own.length > 0 && matchesAnyFilter(event, own)) send(other, ["EVENT", subId, event]);
+        if (own.length > 0 && matchesAnyFilter(event, own)) {
+          send(other, ["EVENT", subId, event]);
+          reached = true;
+        }
       }
     }
+    // Accepted either way. The sender's app decides whether what it said is
+    // worth leaving as quiet mail (nostr.ts isQuietMail).
+    ok(ws, event.id, true, reached ? "" : SIGNAL_AWAY_MESSAGE);
   }
 
   // Per authenticated sender (limits.ts maxSignalsPerMember).
@@ -2515,7 +2527,7 @@ export class Relay extends DurableObject<Env> {
       // would be about nothing.
       this.notePush(sql, event, wrapRecipients);
       // Messages per day for homestats: a count, nothing about the wrap.
-      if (event.kind === GIFT_WRAP_KIND) countMailDay(sql, utcDay(nowSeconds()));
+      if (event.kind === GIFT_WRAP_KIND && !isQuietMail(event)) countMailDay(sql, utcDay(nowSeconds()));
       this.broadcast(result.stored);
       this.liveBroadcast(result.stored);
     }
@@ -2672,8 +2684,9 @@ export class Relay extends DurableObject<Env> {
     //
     // A ring (nostr.ts isRing) goes to its own queue instead, never to
     // the mail queue as well: one "call" push, at once.
+    // Quiet mail (nostr.ts isQuietMail) waits for the app to open.
     if (event.kind === GIFT_WRAP_KIND) {
-      if (!web && !android) return;
+      if ((!web && !android) || isQuietMail(event)) return;
       const ring = isRing(event);
       withReadPath("push", () => {
         const now = nowSeconds();

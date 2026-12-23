@@ -261,7 +261,9 @@ Someone who uses more than one key, such as a Keykin account that makes one key 
 
 ### Typing, seen and call setup
 
-Members' apps can send each other short sealed signals: kind 21059, shaped like a gift wrap (a `p` tag to the recipient, content only they can open), for "typing…", "seen" and setting up a call. The relay never stores them. It passes each one, at once, to the recipient's own open connection if they have one signed in and asking for them, and otherwise drops it: no notification, no copy kept. Only a connection signed in (NIP-42) as you or a member may send one, to you or a member; each is at most 16 KB, and each person may send 600 a minute (`MAX_SIGNALS_PER_MEMBER_PER_MINUTE`), apart from the limit on messages. The relay information document shows `"signals": {"v": 1}`.
+Members' apps can send each other short sealed signals: kind 21059, shaped like a gift wrap (a `p` tag to the recipient, content only they can open), for "typing…", "seen" and setting up a call. The relay never stores them. It passes each one, at once, to the recipient's own open connection if they have one signed in and asking for them, and otherwise drops it and says so in its answer (`away: none of their apps is open`): no notification, no copy kept. Only a connection signed in (NIP-42) as you or a member may send one, to you or a member; each is at most 16 KB, and each person may send 600 a minute (`MAX_SIGNALS_PER_MEMBER_PER_MINUTE`), apart from the limit on messages. The relay information document shows `"signals": {"v": 2}`.
+
+When a "seen" should not be lost because the other person's app is closed, the sender's app can leave it as quiet mail: an ordinary gift wrap (kind 1059) with one extra plain tag, `["quiet"]`. The relay keeps it and hands it over like any other, within the same limits, but sends no notification for it and does not count it as a message in `homestats`.
 
 ### Calls
 

@@ -219,7 +219,9 @@ export function buildRelayInfo(
       : { v: 1 };
     // Sealed signals (relay.ts handleSignal, kind 21059), bothy's own
     // field: typing, seen and call setup, delivered live, never stored.
-    info.signals = { v: 1 };
+    // v2: the answer says when nobody was listening, and a gift wrap
+    // tagged ["quiet"] waits without waking anyone (nostr.ts isQuietMail).
+    info.signals = { v: 2 };
     // 1:1 calls, bothy's own field: rings are accepted (relay.ts
     // handleGiftWrap) and the ICE servers the apps build their call from
     // (limits.ts CALL_ICE_SERVERS). Copied, so no caller can change the

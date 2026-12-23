@@ -126,6 +126,9 @@ export function maxGiftWrapsPerMember(env: Env): number | null {
 export const SIGNAL_RATE_LIMIT_WINDOW_MS = 60_000;
 export const MAX_SIGNALS_PER_SENDER_PER_WINDOW = 600;
 export const SIGNAL_MAX_BYTES = 16 * 1024;
+// The answer to an accepted signal nobody was there to hear. The apps match
+// the prefix, so only the words after it may change.
+export const SIGNAL_AWAY_MESSAGE = "away: none of their apps is open";
 
 export function maxSignalsPerMember(env: Env): number | null {
   return resolveLimit(env.MAX_SIGNALS_PER_MEMBER_PER_MINUTE, MAX_SIGNALS_PER_SENDER_PER_WINDOW);

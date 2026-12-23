@@ -80,11 +80,11 @@ async function signIn(secretKeyHex: string): Promise<void> {
   conn.close();
 }
 
-async function mailTo(pubkey: string): Promise<boolean> {
+async function mailTo(pubkey: string, extra: string[][] = []): Promise<boolean> {
   const conn = await connectRelay(freshIp());
   const [, , ok] = await publish(
     conn,
-    signEvent(randomKeypair().secretKeyHex, { kind: 1059, tags: [["p", pubkey]], content: "sealed" }),
+    signEvent(randomKeypair().secretKeyHex, { kind: 1059, tags: [["p", pubkey], ...extra], content: "sealed" }),
   );
   conn.close();
   return ok;
@@ -170,6 +170,8 @@ describe("messages per day", () => {
     const alice = await member();
     expect(await mailTo(alice.pubkeyHex)).toBe(true);
     expect(await mailTo(OWNER_PUBKEY_HEX)).toBe(true);
+    // A "seen" left as quiet mail is not a message.
+    expect(await mailTo(alice.pubkeyHex, [["quiet", "1"]])).toBe(true);
     expect(await mailTo(randomKeypair().pubkeyHex)).toBe(false);
     const { messagesPerDay } = await homestats();
     expect(messagesPerDay.length).toBe(HOME_STATS_DAYS);

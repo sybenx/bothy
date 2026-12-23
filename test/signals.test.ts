@@ -3,7 +3,12 @@
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { MAX_GIFT_WRAPS_PER_IP_PER_WINDOW, MAX_SIGNALS_PER_SENDER_PER_WINDOW, SIGNAL_MAX_BYTES } from "../src/limits";
+import {
+  MAX_GIFT_WRAPS_PER_IP_PER_WINDOW,
+  MAX_SIGNALS_PER_SENDER_PER_WINDOW,
+  SIGNAL_AWAY_MESSAGE,
+  SIGNAL_MAX_BYTES,
+} from "../src/limits";
 import { SIGNAL_KIND } from "../src/nostr";
 import type { Relay } from "../src/relay";
 import { signEvent, type NostrEvent } from "./helpers/event";
@@ -71,7 +76,7 @@ describe("sealed signals", () => {
     const info = await (
       await exports.default.fetch(new Request("https://example.com/", { headers: { Accept: "application/nostr+json" } }))
     ).json<Record<string, unknown>>();
-    expect(info.signals).toEqual({ v: 1 });
+    expect(info.signals).toEqual({ v: 2 });
   });
 
   it("reach only the p-tagged member's live subscription, and are never stored", async () => {
@@ -101,6 +106,33 @@ describe("sealed signals", () => {
     );
     expect(rows).toEqual([]);
     for (const conn of [aliceConn, bobConn, carolConn, later]) conn.close();
+  });
+
+  it("say when nobody was listening: closed, only reading mail, or signed in as someone else", async () => {
+    const alice = await newMember();
+    const bob = await newMember();
+    const conn = await connectAs(alice);
+    const answer = async () => (await publish(conn, signal(bob.pubkeyHex))).slice(2);
+    expect(SIGNAL_AWAY_MESSAGE).toMatch(/^away: /);
+    expect(await answer()).toEqual([true, SIGNAL_AWAY_MESSAGE]);
+    // Open, but not asking for signals.
+    const bobConn = await connectAs(bob);
+    await collectStored(bobConn, "mail", [{ kinds: [1059], "#p": [bob.pubkeyHex] }]);
+    expect(await answer()).toEqual([true, SIGNAL_AWAY_MESSAGE]);
+    // The sender's own subscription is not the recipient's.
+    await listen(conn, alice, "own");
+    expect(await answer()).toEqual([true, SIGNAL_AWAY_MESSAGE]);
+    await listen(bobConn, bob);
+    expect(await answer()).toEqual([true, ""]);
+    // Closed by the relay, whether or not his side has noticed.
+    await runInDurableObject(env.RELAY.get(env.RELAY.idFromName("relay")), (_i: Relay, state) => {
+      for (const ws of state.getWebSockets()) {
+        const own = JSON.stringify(ws.deserializeAttachment()).includes(bob.pubkeyHex);
+        if (own) ws.close(1000, "bye");
+      }
+    });
+    expect(await answer()).toEqual([true, SIGNAL_AWAY_MESSAGE]);
+    for (const c of [conn, bobConn]) c.close();
   });
 
   it("are refused from a connection that is not a member, or not authenticated", async () => {
@@ -134,7 +166,7 @@ describe("sealed signals", () => {
     const overhead = JSON.stringify(signal(alice.pubkeyHex, "")).length;
     const full = signal(alice.pubkeyHex, "x".repeat(SIGNAL_MAX_BYTES - overhead));
     expect(JSON.stringify(full).length).toBe(SIGNAL_MAX_BYTES);
-    expect(await publish(conn, full)).toEqual(["OK", full.id, true, ""]);
+    expect(await publish(conn, full)).toEqual(["OK", full.id, true, SIGNAL_AWAY_MESSAGE]);
     const big = signal(alice.pubkeyHex, "x".repeat(SIGNAL_MAX_BYTES - overhead + 1));
     expect(await publish(conn, big)).toEqual([
       "OK",

@@ -128,13 +128,13 @@ async function tokens(): Promise<{ token: string; pubkey: string; label: string 
   );
 }
 
-async function mailTo(who: Keypair): Promise<void> {
+async function mailTo(who: Keypair, extra: string[][] = []): Promise<void> {
   const conn = await connectRelay(freshIp());
   const [, , ok] = await publish(
     conn,
     signEvent(randomKeypair().secretKeyHex, {
       kind: 1059,
-      tags: [["p", who.pubkeyHex]],
+      tags: [["p", who.pubkeyHex], ...extra],
       content: "sealed secret text",
     }),
   );
@@ -268,6 +268,20 @@ describe("what is sent", () => {
     expect(message).not.toHaveProperty("notification");
     expect(sends[0]!.body).not.toContain("sealed secret text");
     expect(sends[0]!.body).not.toContain(a.pubkeyHex);
+  });
+
+  it("nothing for quiet mail, which still waits in the inbox", async () => {
+    const a = await member();
+    await subscribe(a, token(1));
+    await mailTo(a, [["quiet", "1"]]);
+    expect(fcmSends()).toEqual([]);
+    const kept = await runInDurableObject(stub(), (_i: Relay, state) =>
+      state.storage.sql.exec(`SELECT id FROM events WHERE kind = 1059`).toArray(),
+    );
+    expect(kept.length).toBe(1);
+    // It holds nothing back: the next message notifies as usual.
+    await mailTo(a);
+    expect(fcmSends().length).toBe(1);
   });
 
   it("reuses the access token across sends", async () => {
