@@ -198,6 +198,14 @@ export function buildFilterQuery(
   const conditions: string[] = ["(expiration IS NULL OR expiration > ?)"];
   const params: unknown[] = [nowSec];
 
+  // With a tag condition, the tag subquery must drive the query: it is what
+  // limits.ts filterReadCost prices. Left to choose, SQLite walks the kind or
+  // author index in date order looking for matches, and when few exist reads
+  // every event of that kind (measured at 20,000 events: priced 441, read
+  // 15,202). The unary + keeps those columns as conditions but not as index
+  // keys (sqlite.org/optoverview.html).
+  const plus = tagFilterEntries(filter).length > 0 ? "+" : "";
+
   // See FilterQueryOptions.chatHorizon. `filter.kinds` is a singleton or
   // absent here (expandFilter ran first).
   const horizon = options.chatHorizon;
@@ -230,12 +238,12 @@ export function buildFilterQuery(
   }
   if (filter.authors !== undefined) {
     if (filter.authors.length === 0) return null;
-    conditions.push(`pubkey IN (${placeholders(filter.authors.length)})`);
+    conditions.push(`${plus}pubkey IN (${placeholders(filter.authors.length)})`);
     params.push(...filter.authors);
   }
   if (filter.kinds !== undefined) {
     if (filter.kinds.length === 0) return null;
-    conditions.push(`kind IN (${placeholders(filter.kinds.length)})`);
+    conditions.push(`${plus}kind IN (${placeholders(filter.kinds.length)})`);
     params.push(...filter.kinds);
   }
   // See FilterQueryOptions.excludeGiftWraps (`kinds` absent only).

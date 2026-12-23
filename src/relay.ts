@@ -178,10 +178,12 @@ import {
   readMetricsSnapshot,
   type ReadMetricsSnapshot,
   type ReadPath,
+  rowsReadSoFar,
   withReadPath,
   writeMetricsSnapshot,
   type WriteMetricsSnapshot,
 } from "./read-metrics";
+import { frameShape, logPendingHeavyRead, noteHeavyRead } from "./heavy-reads";
 import { getRelayPubkey } from "./relay-identity";
 import { type PhotoType, SEALED_PHOTO_TYPE, sqlitePhotoStore, takeUploadAllowance } from "./photos";
 import { ingestNetwork, networkSummary, networkWork } from "./network";
@@ -845,7 +847,10 @@ export class Relay extends DurableObject<Env> {
     const response = await this.metered(async () => {
       const answer = withReadPath("management", () => {
         const sql = this.sql;
+        const before = rowsReadSoFar();
         const reply = handleManagementCall(sql, this.env, method, params, callerIp, nowSeconds(), signer);
+        const rows = rowsReadSoFar() - before;
+        if (rows > MAX_FILTER_ROWS_READ) noteHeavyRead({ rows, ip: callerIp, method: String(method).slice(0, 30) });
         // What the call stored, delivered like any accepted event: to the
         // owner's open subscriptions, and to their devices.
         // Each outbox event is a wrap addressed to one person (the owner
@@ -1516,7 +1521,14 @@ export class Relay extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     return this.metered(async () => {
+      const before = rowsReadSoFar();
       this.webSocketMessageInner(ws, message);
+      const rows = rowsReadSoFar() - before;
+      if (rows > MAX_FILTER_ROWS_READ) {
+        const { ip, agent, authedPubkey } = getState(ws);
+        noteHeavyRead({ rows, ip, agent, signedIn: authedPubkey !== undefined, frame: frameShape(message) });
+      }
+      logPendingHeavyRead();
       // Inside metered(), so a setAlarm here is counted as a row written.
       await this.settlePushAlarm();
     });

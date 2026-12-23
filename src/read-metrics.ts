@@ -173,6 +173,14 @@ export function unlandedRowsWritten(): number {
 // measured path can interleave with another between sql.exec calls.
 let currentPath: ReadPath = "unattributed";
 
+// Every row read since this instance woke, whatever the path. The
+// difference across one synchronous call is what that call read
+// (heavy-reads.ts).
+let allRowsRead = 0;
+export function rowsReadSoFar(): number {
+  return allRowsRead;
+}
+
 // Attributes every query `fn` issues to `path`, restoring the previous
 // scope afterwards. Nesting is innermost-wins.
 export function withReadPath<T>(path: ReadPath, fn: () => T): T {
@@ -189,6 +197,7 @@ export function withReadPath<T>(path: ReadPath, fn: () => T): T {
 function record(path: ReadPath, rowsRead: number, queries: number, rowsWritten = 0): void {
   const entry = bucket(path);
   entry.rowsRead += rowsRead;
+  allRowsRead += rowsRead;
   entry.rowsWritten += rowsWritten;
   entry.queries += queries;
 }

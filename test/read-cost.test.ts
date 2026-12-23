@@ -321,6 +321,28 @@ describe("rows read by query shape", () => {
     });
   });
 
+  it("answers a tag filter from the tag index even when it also names a kind or author", async () => {
+    // Priced through the tag index, so it has to run through it. SQLite
+    // otherwise walks the kind index in date order hoping to meet a match,
+    // and for a tag few events carry reads every event of that kind.
+    await runInDurableObject(stub(), async (_instance: Relay, state) => {
+      const sql = state.storage.sql;
+      const now = Math.floor(Date.now() / 1000);
+      const nobody = "e".repeat(64);
+      for (const filter of [
+        { "#e": [nobody], kinds: [1], limit: 100 },
+        { "#p": [nobody], kinds: [1], authors: [OWNER_PUBKEY_HEX], limit: 20 },
+        { "#d": ["x"], kinds: [1], authors: [OWNER_PUBKEY_HEX], limit: 1 },
+        { "#p": [OWNER_PUBKEY_HEX], kinds: [1], limit: 20 },
+      ] as Filter[]) {
+        const bound = boundFilter(filter);
+        if (!bound.ok) throw new Error(bound.reason);
+        const query = buildFilterQuery(bound.filter, now)!;
+        expect(rowsRead(sql, query.sql, ...query.params)).toBeLessThanOrEqual(bound.cost.rowsRead);
+      }
+    });
+  });
+
   it("splits a multi-kind filter instead of sorting the table for it", async () => {
     // An index can only serve the sort when every key column ahead of
     // created_at is pinned to ONE value, and `kind IN (1, 7)` pins
